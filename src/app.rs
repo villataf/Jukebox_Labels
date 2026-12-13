@@ -2,6 +2,7 @@
 
 use crate::designs::{self, DESIGNS, PALETTES};
 use crate::fonts::{self, FONTS};
+use crate::{print, update};
 use crate::i18n::{self, tr, Lang, T};
 use crate::model::{Label, Paper, Project, LABEL_H, LABEL_W};
 use crate::scene::Scene;
@@ -140,11 +141,13 @@ fn apply_theme(ctx: &Context, day: bool) {
 struct Settings {
     day: bool,
     lang: Lang,
+    /// Versione nuova per cui la persona ha scelto "Salta questa versione".
+    skipped_version: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { day: false, lang: Lang::from_system() }
+        Settings { day: false, lang: Lang::from_system(), skipped_version: String::new() }
     }
 }
 
@@ -158,6 +161,12 @@ pub struct Start {
     pub day: Option<bool>,
     /// Mette questa immagine nella prima etichetta, con la grafica "Foto Quadrata".
     pub image: Option<String>,
+    /// Carica questo carattere e lo usa nella prima etichetta.
+    pub font: Option<PathBuf>,
+    /// Per provare: mostra subito la finestra di aggiornamento per questa versione.
+    pub fake_update: Option<String>,
+    /// Per provare: apre subito la finestra di stampa.
+    pub open_print: bool,
 }
 
 struct Shot {
@@ -179,12 +188,23 @@ pub struct JukeApp {
     project_path: Option<PathBuf>,
     settings: Settings,
     shot: Option<Shot>,
+    print_requested: bool,
+    print_open_requested: bool,
+    print_open: bool,
+    printers: Vec<String>,
+    print_page: usize,
+    print_copies: u32,
+    print_preview: Option<(String, TextureHandle)>,
+    printer: String,
+    update_rx: Option<std::sync::mpsc::Receiver<Option<update::Release>>>,
+    update: Option<update::Release>,
 }
 
 impl JukeApp {
     pub fn new(cc: &eframe::CreationContext<'_>, start: Start) -> Self {
-        let Start { shot, lang, day, image } = start;
+        let Start { shot, lang, day, image, font, fake_update, open_print } = start;
         setup_fonts(&cc.egui_ctx);
+        fonts::load_saved();
         let mut project = Project::default();
         let mut settings = Settings::default();
         if shot.is_none() {
@@ -212,6 +232,11 @@ impl JukeApp {
             first.palette = "confetto".into();
             first.font = "archivo".into();
         }
+        if let Some(path) = font {
+            if let Ok(id) = fonts::load_custom(&path, shot.is_none()) {
+                project.labels[0].font = id;
+            }
+        }
         apply_theme(&cc.egui_ctx, settings.day);
         JukeApp {
             project,
@@ -225,7 +250,22 @@ impl JukeApp {
             sheet_page: 0,
             project_path: None,
             settings,
+            // niente rete durante la foto di controllo
+            update_rx: if shot.is_none() { Some(update::spawn_check(cc.egui_ctx.clone())) } else { None },
             shot: shot.map(|path| Shot { path, frames: 0, requested: false }),
+            print_requested: false,
+            print_open_requested: open_print,
+            print_open: false,
+            printers: Vec::new(),
+            print_page: 0,
+            print_copies: 1,
+            print_preview: None,
+            printer: String::new(),
+            update: fake_update.map(|version| update::Release {
+                version,
+                page: update::RELEASES_PAGE.into(),
+                download: None,
+            }),
         }
     }
 
@@ -337,6 +377,231 @@ impl JukeApp {
             }
             Ok(_) => self.status = t.no_labels_in_file.into(),
             Err(e) => self.status = t.open_error.replace("{e}", &e),
+        }
+    }
+
+    fn load_font(&mut self) {
+        let t = self.t();
+        let Some(path) = rfd::FileDialog::new().add_filter(t.fonts_filter, &["ttf", "otf"]).pick_file() else {
+            return;
+        };
+        match fonts::load_custom(&path, true) {
+            Ok(id) => {
+                self.status = t.font_loaded.replace("{n}", &fonts::name_of(fonts::index_of(&id)));
+                self.project.labels[self.selected].font = id;
+            }
+            Err(e) => self.status = t.font_error.replace("{e}", &e),
+        }
+    }
+
+    /// Apre la finestra di stampa dell'app (con l'anteprima delle pagine).
+    fn open_print_window(&mut self) {
+        self.printers = print::list_printers();
+        let default = print::default_printer();
+        if self.printer.is_empty() || !self.printers.contains(&self.printer) {
+            self.printer = default.or_else(|| self.printers.first().cloned()).unwrap_or_default();
+        }
+        self.print_page = 0;
+        self.print_open = true;
+    }
+
+    /// Windows: la finestra di stampa del sistema, per le impostazioni avanzate della stampante.
+    fn print_system_dialog(&mut self, frame: &eframe::Frame) {
+        let t = self.t();
+        let scenes: Vec<Scene> = self.project.labels.iter().map(designs::render_label).collect();
+        let owner = owner_window(frame);
+        self.status = match print::print_windows(owner, &scenes, &self.project.sheet) {
+            Ok(0) => t.print_cancelled.into(),
+            Ok(n) => t.print_done.replace("{n}", &n.to_string()),
+            Err(e) => t.print_error.replace("{e}", &e),
+        };
+    }
+
+    /// L'anteprima di una pagina come la stampa: stessa funzione che disegna le pagine per la stampante.
+    fn print_preview_texture(&mut self, ctx: &Context, page: usize, px_per_mm: f32) -> Option<TextureId> {
+        let sheet = &self.project.sheet;
+        let mut key = format!("{}|{page}|{px_per_mm:.2}", serde_json::to_string(sheet).unwrap_or_default());
+        for l in &self.project.labels {
+            key.push_str(&l.key());
+        }
+        if let Some((k, tex)) = &self.print_preview {
+            if *k == key {
+                return Some(tex.id());
+            }
+        }
+        let scenes: Vec<Scene> = self.project.labels.iter().map(designs::render_label).collect();
+        let (lay, pages) = print::pages(&scenes, sheet);
+        let page_scenes = pages.get(page)?;
+        let (w, h) = ((lay.page_w * px_per_mm).ceil() as u32, (lay.page_h * px_per_mm).ceil() as u32);
+        let pm = print::render_band(page_scenes, &lay, sheet, px_per_mm, 0, w, h)?;
+        let tex = ctx.load_texture("print-preview", raster::to_color_image(&pm), TextureOptions::LINEAR);
+        let id = tex.id();
+        self.print_preview = Some((key, tex));
+        Some(id)
+    }
+
+    fn print_window(&mut self, ctx: &Context) {
+        if !self.print_open {
+            return;
+        }
+        let t = self.t();
+        let title = t.print_now.trim_end_matches('…');
+        let mut open = true;
+        let mut go = false;
+        let mut cancel = false;
+        let total = self.project.labels.len() * self.project.sheet.copies.max(1) as usize;
+        let pages = total.div_ceil(pdf::layout(&self.project.sheet).per_page().max(1)).max(1);
+        self.print_page = self.print_page.min(pages - 1);
+        egui::Window::new(title)
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.horizontal_top(|ui| {
+                    // ---- anteprima
+                    ui.vertical(|ui| {
+                        let lay = pdf::layout(&self.project.sheet);
+                        let area = vec2(460.0, 520.0);
+                        let k = (area.x / lay.page_w).min(area.y / lay.page_h);
+                        let size = vec2(lay.page_w * k, lay.page_h * k);
+                        let px_per_mm = (k * ctx.pixels_per_point()).max(1.0);
+                        let (rect, _) = ui.allocate_exact_size(area, Sense::hover());
+                        ui.painter().rect_filled(rect, CornerRadius::same(4), th().field);
+                        let page = Rect::from_center_size(rect.center(), size);
+                        ui.painter().rect_filled(page.translate(vec2(3.0, 4.0)), CornerRadius::ZERO, th().shadow);
+                        if let Some(id) = self.print_preview_texture(ctx, self.print_page, px_per_mm) {
+                            ui.painter().image(id, page, uv(), Color32::WHITE);
+                        }
+                        ui.horizontal(|ui| {
+                            if ui.add_enabled(self.print_page > 0, egui::Button::new("⬅")).on_hover_text(t.prev_page).clicked() {
+                                self.print_page -= 1;
+                            }
+                            let label = t.page_of.replace("{i}", &(self.print_page + 1).to_string()).replace("{n}", &pages.to_string());
+                            ui.label(RichText::new(label).strong());
+                            if ui.add_enabled(self.print_page + 1 < pages, egui::Button::new("➡")).on_hover_text(t.next_page).clicked() {
+                                self.print_page += 1;
+                            }
+                        });
+                    });
+                    ui.add_space(12.0);
+                    // ---- impostazioni
+                    ui.vertical(|ui| {
+                        ui.set_width(270.0);
+                        ui.label(RichText::new(t.printer).strong());
+                        if self.printers.is_empty() {
+                            ui.label(RichText::new(t.no_printers).color(th().weak));
+                        } else {
+                            egui::ComboBox::from_id_salt("printer").selected_text(self.printer.clone()).width(260.0).show_ui(ui, |ui| {
+                                for p in &self.printers {
+                                    ui.selectable_value(&mut self.printer, p.clone(), p);
+                                }
+                            });
+                        }
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.label(t.print_copies);
+                            ui.add(egui::DragValue::new(&mut self.print_copies).range(1..=99));
+                        });
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(t.paper).strong());
+                        let sheet = &mut self.project.sheet;
+                        egui::ComboBox::from_id_salt("print_paper").selected_text(paper_name(t, sheet.paper)).width(260.0).show_ui(ui, |ui| {
+                            for p in Paper::MENU {
+                                ui.selectable_value(&mut sheet.paper, p, paper_name(t, p));
+                            }
+                        });
+                        ui.add_enabled_ui(sheet.paper != Paper::Single, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.radio_value(&mut sheet.landscape, false, t.portrait);
+                                ui.radio_value(&mut sheet.landscape, true, t.landscape);
+                            });
+                        });
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(t.print_hint).color(th().weak).small());
+                        ui.add_space(10.0);
+                        ui.horizontal(|ui| {
+                            let can = !self.printers.is_empty();
+                            if ui.add_enabled(can, big_button(title)).clicked() {
+                                go = true;
+                            }
+                            if ui.button(t.cancel).clicked() {
+                                cancel = true;
+                            }
+                        });
+                        if cfg!(windows) {
+                            ui.add_space(6.0);
+                            if ui.add(egui::Button::new(RichText::new(t.system_dialog).small()).wrap()).clicked() {
+                                self.print_requested = true;
+                                cancel = true;
+                            }
+                        }
+                    });
+                });
+            });
+        if go {
+            let scenes: Vec<Scene> = self.project.labels.iter().map(designs::render_label).collect();
+            self.status = match print::print_to(&self.printer, self.print_copies, &scenes, &self.project.sheet) {
+                Ok(n) => t.print_done.replace("{n}", &n.to_string()),
+                Err(e) => t.print_error.replace("{e}", &e),
+            };
+            open = false;
+        }
+        if cancel {
+            open = false;
+        }
+        if !open {
+            self.print_preview = None;
+        }
+        self.print_open = open;
+    }
+
+    fn poll_update(&mut self, ctx: &Context) {
+        if let Some(rx) = &self.update_rx {
+            if let Ok(found) = rx.try_recv() {
+                self.update_rx = None;
+                if let Some(r) = found {
+                    if r.version != self.settings.skipped_version {
+                        self.update = Some(r);
+                    }
+                }
+            }
+        }
+        let Some(r) = self.update.clone() else { return };
+        let t = self.t();
+        let mut choice = 0;
+        egui::Window::new(t.update_title)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                let text = t.update_text.replace("{v}", &r.version).replace("{c}", env!("CARGO_PKG_VERSION"));
+                ui.label(RichText::new(text).size(16.0));
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    if ui.add(big_button(t.update_download)).clicked() {
+                        choice = 1;
+                    }
+                    if ui.button(t.update_later).clicked() {
+                        choice = 2;
+                    }
+                    if ui.button(t.update_skip).clicked() {
+                        choice = 3;
+                    }
+                });
+            });
+        match choice {
+            1 => {
+                ctx.open_url(egui::OpenUrl::new_tab(r.download.clone().unwrap_or_else(|| r.page.clone())));
+                self.status = t.update_started.replace("{v}", &r.version);
+                self.update = None;
+            }
+            2 => self.update = None,
+            3 => {
+                self.settings.skipped_version = r.version.clone();
+                self.update = None;
+            }
+            _ => {}
         }
     }
 
@@ -557,6 +822,10 @@ impl JukeApp {
                 if ui.add_sized([ui.available_width(), 40.0], big_button(t.export_pdf)).clicked() {
                     self.export_pdf();
                 }
+                ui.add_space(4.0);
+                if ui.add_sized([ui.available_width(), 34.0], egui::Button::new(RichText::new(t.print_now).size(16.0))).clicked() {
+                    self.print_open_requested = true;
+                }
                 ui.add_space(14.0);
                 ui.separator();
                 ui.heading(t.sheet);
@@ -758,11 +1027,11 @@ impl JukeApp {
         ui.horizontal(|ui| {
             ui.label(t.font_titles);
             let titles = &mut self.project.labels[self.selected].font_titles;
-            let shown = if titles.is_empty() { t.same_font.to_string() } else { FONTS[fonts::index_of(titles)].name.to_string() };
+            let shown = if titles.is_empty() { t.same_font.to_string() } else { fonts::name_of(fonts::index_of(titles)) };
             egui::ComboBox::from_id_salt("font_titles").selected_text(shown).width(240.0).show_ui(ui, |ui| {
                 ui.selectable_value(titles, String::new(), t.same_font);
-                for f in FONTS {
-                    ui.selectable_value(titles, f.id.to_string(), format!("{}  ·  {}", f.name, i18n::era(lang, f.era)));
+                for f in fonts::choices() {
+                    ui.selectable_value(titles, f.id.clone(), format!("{}  ·  {}", f.name, i18n::era(lang, f.era)));
                 }
             });
         });
@@ -770,15 +1039,36 @@ impl JukeApp {
         let pal_i = designs::palette_index(&cur.palette);
         let fsize = vec2(156.0, 33.0);
         ui.horizontal_wrapped(|ui| {
-            for (i, f) in FONTS.iter().enumerate() {
+            for f in fonts::choices() {
+                let index = f.index;
                 let id = self.texture(ctx, format!("F{}{}", f.id, cur.palette), (fsize.x / 52.0 * ppp * 1.25).round(), || {
-                    designs::render_font_sample(i, &PALETTES[pal_i])
+                    designs::render_font_sample(index, &PALETTES[pal_i])
                 });
-                if card(ui, id, fsize, cur.font == f.id, f.name, i18n::era(lang, f.era)).clicked() {
-                    self.project.labels[self.selected].font = f.id.into();
+                if card(ui, id, fsize, cur.font == f.id, &f.name, i18n::era(lang, f.era)).clicked() {
+                    self.project.labels[self.selected].font = f.id.clone();
                 }
             }
         });
+        // caratteri non inclusi nel programma (es. Bell Bottom Laser): li sceglie l'utente
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(t.load_font).clicked() {
+                self.load_font();
+            }
+            let cur_font = self.current().font.clone();
+            if cur_font.starts_with("file:") && ui.button(t.remove_font).clicked() {
+                fonts::remove_custom(&cur_font);
+                for l in &mut self.project.labels {
+                    if l.font == cur_font {
+                        l.font = "bebas".into();
+                    }
+                    if l.font_titles == cur_font {
+                        l.font_titles.clear();
+                    }
+                }
+                self.textures.clear();
+            }
+        });
+        ui.label(RichText::new(t.load_font_hint).color(th().weak).small());
 
         ui.add_space(10.0);
         if ui.button(t.apply_all).clicked() {
@@ -886,7 +1176,7 @@ impl JukeApp {
 }
 
 impl eframe::App for JukeApp {
-    fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &Context, frame: &mut eframe::Frame) {
         if self.project.labels.is_empty() {
             self.project.labels.push(Label::default());
         }
@@ -902,6 +1192,14 @@ impl eframe::App for JukeApp {
         self.editor(ctx);
         self.import_window(ctx);
         self.confirm_new_window(ctx);
+        self.print_window(ctx);
+        if std::mem::take(&mut self.print_open_requested) {
+            self.open_print_window();
+        }
+        if std::mem::take(&mut self.print_requested) {
+            self.print_system_dialog(frame);
+        }
+        self.poll_update(ctx);
         self.handle_screenshot(ctx);
     }
 
@@ -924,6 +1222,15 @@ fn elide(s: &str, max: usize) -> String {
         s.to_string()
     } else {
         format!("{}…", s.chars().take(max - 1).collect::<String>())
+    }
+}
+
+/// La finestra del programma, perché la finestra di stampa di Windows le resti davanti.
+fn owner_window(frame: &eframe::Frame) -> isize {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match frame.window_handle().map(|h| h.as_raw()) {
+        Ok(RawWindowHandle::Win32(h)) => h.hwnd.get(),
+        _ => 0,
     }
 }
 

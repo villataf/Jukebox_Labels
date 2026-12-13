@@ -2,7 +2,7 @@
 
 [Italiano](README.md) · [English](README.en.md) · **Español** · [Deutsch](README.de.md) · [Français](README.fr.md) · [中文](README.zh.md) · [日本語](README.ja.md)
 
-Versión 0.6.1 · Federico Villata - 2026
+Versión 0.7.1 · Federico Villata - 2026
 
 Un programa para crear las tiras de título de los discos de una jukebox, con la medida exacta de
 **78 × 25 mm**, con diseños, colores y fuentes al estilo de los años 70, 80 y 90. Exporta un PDF
@@ -15,6 +15,7 @@ vectorial listo para imprimir. Funciona en Windows, macOS y Linux, con procesado
 3. Añade más etiquetas con **➕ Nueva**, o pega una lista con **Importar lista…**.
 4. Elige el **tamaño del papel** en el menú desplegable del panel **Imprimir PDF** y si usarlo en **vertical** u **horizontal**.
 5. Pulsa **Exportar PDF…** e imprime el archivo al 100 % («tamaño real»), sin ajustarlo a la página.
+6. O pulsa **Imprimir…** para enviar las etiquetas directamente a la impresora, siempre con la medida exacta.
 
 ## Qué hace
 
@@ -53,6 +54,9 @@ vectorial listo para imprimir. Funciona en Windows, macOS y Linux, con procesado
 - **Nuevo proyecto** elimina todas las etiquetas de una vez (tras una confirmación).
 - Guarda y abre proyectos; el trabajo también se recuerda al cerrar el programa. El proyecto guarda
   la ubicación de la imagen, no la imagen: si el archivo se mueve, hay que elegirlo de nuevo.
+- **Impresión directa** con el botón **Imprimir…**: se abre la ventana de impresión de la app con la **vista previa** de cada página (se pasan con las flechas), la impresora (ya puesta en la predeterminada), el número de copias, el tamaño del papel y la orientación. En Windows también hay un botón para el diálogo de impresión de Windows, para los ajustes avanzados de la impresora; en macOS y Linux la hoja va al sistema de impresión (CUPS).
+- **Cargar fuente…**: añade una fuente .ttf u .otf no incluida en la app, por ejemplo **Bell Bottom Laser** (de Lorvad, shareware: no se incluye porque su licencia no permite distribuirla). La app la recuerda y la muestra con las demás fuentes; **Quitar esta fuente** la elimina.
+- **Actualizaciones**: al arrancar, la app comprueba si en [GitHub](https://github.com/villataf/Jukebox_Labels/releases) hay una versión más nueva y pregunta si descargarla (**Descargar**, **Más tarde**, **Omitir esta versión**). El archivo adecuado para tu sistema se descarga en el navegador.
 
 ## Compilar
 
@@ -92,6 +96,10 @@ los archivos están en `assets/icon`: `icon.ico` (Windows), `icon.icns` (macOS) 
 - `--export-pdf archivo.pdf` crea un PDF con las etiquetas de ejemplo, sin ventana.
 - `--gallery archivo.png` guarda una imagen con todos los diseños.
 - `--make-icons carpeta` vuelve a generar los archivos del icono.
+- `--font archivo.ttf` carga una fuente al arrancar (solo para pruebas, no se guarda).
+- `--check-update [versión]` comprueba al momento si hay una versión más nueva.
+- `--fake-update versión` muestra la ventana de actualización, para probarla.
+- `--print` abre al momento la ventana de impresión con la vista previa.
 - `--lang it|en|es|de|fr|zh|ja`, `--day` e `--image foto.jpg` para probar al arrancar un idioma,
   el modo día y el diseño con foto.
 
@@ -99,3 +107,5 @@ los archivos están en `assets/icon`: `icon.ico` (Windows), `icon.icns` (macOS) 
 
 Las fuentes de `assets/fonts` proceden de Google Fonts: licencia SIL Open Font License (`OFL.txt`)
 y, para Permanent Marker, Special Elite y Ultra, Apache 2.0 (`APACHE-LICENSE.txt`).
+
+Bell Bottom Laser no está incluida: se añade con **Cargar fuente…**.

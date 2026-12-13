@@ -1,7 +1,7 @@
 //! Disegno vettoriale dell'etichetta in millimetri (origine in alto a sinistra).
 //! La stessa scena viene usata per l'anteprima e per il PDF, così sono identici.
 
-use crate::fonts::{faces, fallbacks};
+use crate::fonts::{face, fallbacks};
 use ttf_parser::OutlineBuilder;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -210,18 +210,18 @@ impl OutlineBuilder for Outline<'_> {
 
 /// Per ogni lettera: quale font la contiene e quale glifo usare.
 fn glyphs(font: usize, text: &str) -> Vec<(usize, ttf_parser::GlyphId)> {
-    let faces = faces();
+
     let mut v = Vec::new();
     for ch in text.chars() {
         let ch = if ch.is_control() { ' ' } else { ch };
         let mut found = None;
         for f in std::iter::once(font).chain(fallbacks()) {
-            if let Some(g) = faces[f].glyph_index(ch) {
+            if let Some(g) = face(f).glyph_index(ch) {
                 found = Some((f, g));
                 break;
             }
         }
-        if let Some(g) = found.or_else(|| faces[font].glyph_index('?').map(|g| (font, g))) {
+        if let Some(g) = found.or_else(|| face(font).glyph_index('?').map(|g| (font, g))) {
             v.push(g);
         }
     }
@@ -229,7 +229,7 @@ fn glyphs(font: usize, text: &str) -> Vec<(usize, ttf_parser::GlyphId)> {
 }
 
 fn advance(f: usize, g: ttf_parser::GlyphId) -> f32 {
-    let face = &faces()[f];
+    let face = face(f);
     let adv = face.glyph_hor_advance(g).unwrap_or(0) as f32 / face.units_per_em() as f32;
     // alcuni font retrò hanno spazi quasi invisibili: le parole restano separate
     if face.glyph_index(' ') == Some(g) {
@@ -248,20 +248,26 @@ pub fn measure(font: usize, text: &str, spacing: f32) -> f32 {
 
 /// Altezza delle maiuscole in proporzione all'em.
 pub fn cap_ratio(font: usize) -> f32 {
-    let face = &faces()[font];
+    let face = face(font);
     let upm = face.units_per_em() as f32;
     match face.capital_height() {
         Some(c) if c > 0 => c as f32 / upm,
-        _ => 0.7,
+        // vecchi caratteri senza questa misura: l'altezza della "H"
+        _ => face
+            .glyph_index('H')
+            .and_then(|g| face.glyph_bounding_box(g))
+            .map(|b| b.y_max as f32 / upm)
+            .filter(|r| *r > 0.2)
+            .unwrap_or(0.7),
     }
 }
 
 pub fn text_path(font: usize, text: &str, size: f32, x: f32, baseline: f32, spacing: f32) -> Path {
-    let faces = faces();
+
     let mut out = Vec::new();
     let mut pen = x;
     for (f, g) in glyphs(font, text) {
-        let face = &faces[f];
+        let face = face(f);
         let s = size / face.units_per_em() as f32;
         let mut b = Outline { out: &mut out, ox: pen, oy: baseline, s };
         face.outline_glyph(g, &mut b);

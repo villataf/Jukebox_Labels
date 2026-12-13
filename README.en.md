@@ -2,7 +2,7 @@
 
 [Italiano](README.md) · **English** · [Español](README.es.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [中文](README.zh.md) · [日本語](README.ja.md)
 
-Version 0.6.1 · Federico Villata - 2026
+Version 0.7.1 · Federico Villata - 2026
 
 A program for making the title strips of a jukebox's records, at the exact size of
 **78 × 25 mm**, with designs, colours and fonts in the style of the 70s, 80s and 90s. It exports a
@@ -15,6 +15,7 @@ vector PDF ready to print. It runs on Windows, macOS and Linux, on Intel and ARM
 3. Add more labels with **➕ New**, or paste a list with **Import list…**.
 4. Choose the **paper size** from the drop-down menu in the **Print PDF** panel and whether to use it in **portrait** or **landscape**.
 5. Press **Export PDF…** and print the file at 100% ("actual size"), without fitting it to the page.
+6. Or press **Print…** to send the labels straight to the printer, still at the exact size.
 
 ## What it does
 
@@ -53,6 +54,9 @@ vector PDF ready to print. It runs on Windows, macOS and Linux, on Intel and ARM
 - **New project** deletes all labels in one go (after asking).
 - Save and open projects; your work is also remembered when you close the program. A project
   stores the picture's location, not the picture itself: if the file is moved, choose it again.
+- **Direct printing** with the **Print…** button: the app's print window opens with a **preview** of every page (flip through them with the arrows), the printer (already set to the default one), the number of copies, the paper size and the orientation. On Windows there is also a button for the Windows print dialog, for the printer's advanced settings; on macOS and Linux the sheet goes to the print system (CUPS).
+- **Load font…**: adds a .ttf or .otf font that isn't included in the app, for example **Bell Bottom Laser** (by Lorvad, shareware: not included because its licence doesn't allow redistribution). The app remembers it and shows it with the other fonts; **Remove this font** removes it.
+- **Updates**: at start-up the app checks whether a newer version is on [GitHub](https://github.com/villataf/Jukebox_Labels/releases) and asks whether to download it (**Download**, **Later**, **Skip this version**). The right file for your system downloads in the browser.
 
 ## Building
 
@@ -92,6 +96,10 @@ the files are in `assets/icon`: `icon.ico` (Windows), `icon.icns` (macOS) and PN
 - `--export-pdf file.pdf` creates a PDF with the sample labels, without a window.
 - `--gallery file.png` saves a picture with all the designs.
 - `--make-icons folder` regenerates the icon files.
+- `--font file.ttf` loads a font at start-up (for testing only, it isn't saved).
+- `--check-update [version]` checks right away for a newer version.
+- `--fake-update version` shows the update window, to try it.
+- `--print` opens the print window with the preview right away.
 - `--lang it|en|es|de|fr|zh|ja`, `--day` and `--image photo.jpg` to try a language, day mode
   and the photo design at start-up.
 
@@ -99,3 +107,5 @@ the files are in `assets/icon`: `icon.ico` (Windows), `icon.icns` (macOS) and PN
 
 The fonts in `assets/fonts` come from Google Fonts: SIL Open Font License (`OFL.txt`) and,
 for Permanent Marker, Special Elite and Ultra, Apache 2.0 (`APACHE-LICENSE.txt`).
+
+Bell Bottom Laser is not included: add it with **Load font…**.

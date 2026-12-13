@@ -8,8 +8,10 @@ mod icon;
 mod images;
 mod model;
 mod pdf;
+mod print;
 mod raster;
 mod scene;
+mod update;
 
 use eframe::egui;
 use std::path::PathBuf;
@@ -65,12 +67,27 @@ fn main() -> eframe::Result<()> {
             }
             "--day" => start.day = Some(true),
             "--image" => test_image = args.next(),
+            "--font" => start.font = args.next().map(PathBuf::from),
+            "--fake-update" => start.fake_update = args.next(),
+            "--print" => start.open_print = true,
             // rigenera i file dell'icona (assets/icon) dal disegno in icon.rs
             "--make-icons" => {
                 let dir = args.next().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("assets/icon"));
                 if let Err(e) = icon::write_all(&dir) {
                     eprintln!("Impossibile scrivere le icone in {}: {e}", dir.display());
                     std::process::exit(1);
+                }
+                return Ok(());
+            }
+            // controlla subito gli aggiornamenti, come se questa fosse la versione data
+            "--check-update" => {
+                let current = args.next().unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+                match update::fetch() {
+                    None => println!("GitHub non risponde"),
+                    Some(json) => match update::from_json(&json, &current) {
+                        Some(r) => println!("nuova versione {} -> {}", r.version, r.download.unwrap_or(r.page)),
+                        None => println!("nessuna versione piu nuova di {current}"),
+                    },
                 }
                 return Ok(());
             }

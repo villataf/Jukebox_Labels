@@ -2,7 +2,7 @@
 
 [Italiano](README.md) · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · **中文** · [日本語](README.ja.md)
 
-版本 0.6.1 · Federico Villata - 2026
+版本 0.7.1 · Federico Villata - 2026
 
 一个为点唱机唱片制作标签（歌名条）的程序，尺寸精确为 **78 × 25 毫米**，提供 70、80、90 年代风格的
 设计、颜色和字体。可导出可直接打印的矢量 PDF。支持 Windows、macOS 和 Linux，适用于 Intel 和 ARM 处理器。
@@ -14,6 +14,7 @@
 3. 用 **➕ 新建** 添加更多标签，或用 **导入列表…** 粘贴一份列表。
 4. 在 **打印 PDF** 面板的下拉菜单中选择**纸张尺寸**，以及**纵向**或**横向**。
 5. 点击 **导出 PDF…**，并按 100%（“实际大小”）打印，不要缩放到页面。
+6. 或者点击 **打印…**，直接把标签发送到打印机，尺寸同样精确。
 
 ## 功能
 
@@ -49,6 +50,9 @@
 - **新建项目** 会一次删除所有标签（会先确认）。
 - 可保存和打开项目；关闭程序时也会记住当前工作。项目保存的是图片的位置，而不是图片本身：
   如果图片文件被移动，需要重新选择。
+- **直接打印**：点击 **打印…** 按钮，会打开应用自己的打印窗口，带有每一页的**预览**（用箭头翻页），可选择打印机（默认已选好系统默认打印机）、份数、纸张尺寸和方向。在 Windows 上还有一个按钮可打开 Windows 打印对话框，进行打印机的高级设置；在 macOS 和 Linux 上，纸张会发送到打印系统（CUPS）。
+- **加载字体…**：添加应用未包含的 .ttf 或 .otf 字体，例如 **Bell Bottom Laser**（作者 Lorvad，共享软件：因其许可不允许分发，所以未包含在应用中）。应用会记住它，并和其他字体一起显示；**移除此字体** 可将其删除。
+- **更新**：启动时，应用会检查 [GitHub](https://github.com/villataf/Jukebox_Labels/releases) 上是否有更新的版本，并询问是否下载（**下载**、**稍后**、**跳过此版本**）。适合你系统的文件会在浏览器中下载。
 
 ## 编译
 
@@ -88,9 +92,15 @@ Linux 需要 `libgtk-3`、`libxkbcommon` 和 `libwayland` 库。
 - `--export-pdf 文件.pdf` 不打开窗口，直接生成包含示例标签的 PDF。
 - `--gallery 文件.png` 保存一张包含所有设计的图片。
 - `--make-icons 文件夹` 重新生成图标文件。
+- `--font 文件.ttf` 在启动时加载字体（仅用于测试，不会保存）。
+- `--check-update [版本]` 立即检查是否有更新的版本。
+- `--fake-update 版本` 显示更新窗口，用于试用。
+- `--print` 立即打开带预览的打印窗口。
 - `--lang it|en|es|de|fr|zh|ja`、`--day` 和 `--image 照片.jpg` 可在启动时试用语言、白天模式和照片设计。
 
 ## 字体
 
 `assets/fonts` 中的字体来自 Google Fonts：SIL Open Font License（`OFL.txt`）；
 Permanent Marker、Special Elite 和 Ultra 为 Apache 2.0（`APACHE-LICENSE.txt`）。
+
+Bell Bottom Laser 未包含在内：可通过 **加载字体…** 添加。

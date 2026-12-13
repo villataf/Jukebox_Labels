@@ -2,7 +2,7 @@
 
 **Italiano** · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [中文](README.zh.md) · [日本語](README.ja.md)
 
-Versione 0.6.1 · Federico Villata - 2026
+Versione 0.7.1 · Federico Villata - 2026
 
 Programma per creare le etichette (title strip) dei dischi di un juke-box, alla misura esatta
 di **78 × 25 mm**, con grafiche, colori e caratteri in stile anni 70, 80 e 90. Esporta un PDF
@@ -15,6 +15,7 @@ vettoriale pronto da stampare. Funziona su Windows, macOS e Linux, con processor
 3. Aggiungi altre etichette con **➕ Nuova**, oppure incolla un elenco con **Importa elenco…**.
 4. Scegli il **formato del foglio** dal menu a tendina nel pannello **Stampa PDF** e se usarlo in **verticale** o in **orizzontale**.
 5. Premi **Esporta PDF…** e stampa il file al 100% ("dimensioni effettive"), senza adattarlo alla pagina.
+6. Oppure premi **Stampa…** per mandare le etichette direttamente alla stampante, sempre alla misura esatta.
 
 ## Cosa fa
 
@@ -54,6 +55,9 @@ vettoriale pronto da stampare. Funziona su Windows, macOS e Linux, con processor
 - **Nuovo progetto** elimina in un colpo tutte le etichette (dopo una conferma).
 - Salva e apri i progetti; il lavoro viene anche ricordato alla chiusura. Il progetto salva il
   percorso dell'immagine, non l'immagine: se il file viene spostato va scelto di nuovo.
+- **Stampa diretta** con il pulsante **Stampa…**: si apre la finestra di stampa dell'app con l'**anteprima** di ogni pagina (si sfogliano con le frecce), la scelta della stampante (già impostata su quella predefinita), il numero di copie, il formato del foglio e l'orientamento. Su Windows c'è anche il pulsante per la finestra di stampa di Windows, per le impostazioni avanzate della stampante; su macOS e Linux il foglio va al sistema di stampa (CUPS).
+- **Carica carattere…**: aggiunge un carattere .ttf o .otf non incluso nell'app, ad esempio **Bell Bottom Laser** (di Lorvad, shareware: non è incluso perché la sua licenza non ne permette la distribuzione). L'app lo ricorda e lo mostra tra gli altri caratteri; **Togli questo carattere** lo rimuove.
+- **Aggiornamenti**: all'avvio l'app controlla se su [GitHub](https://github.com/villataf/Jukebox_Labels/releases) c'è una versione più nuova e chiede se scaricarla (**Scarica**, **Più tardi**, **Salta questa versione**). Il file giusto per il tuo sistema si scarica nel browser.
 
 ## Compilare
 
@@ -93,6 +97,10 @@ i file sono in `assets/icon`: `icon.ico` (Windows), `icon.icns` (macOS) e PNG da
 - `--export-pdf file.pdf` crea un PDF con le etichette di esempio, senza finestra.
 - `--gallery file.png` salva un'immagine con tutte le grafiche.
 - `--make-icons cartella` rigenera i file dell'icona.
+- `--font file.ttf` carica un carattere all'avvio (solo per prova, non viene salvato).
+- `--check-update [versione]` controlla subito se c'è una versione più nuova.
+- `--fake-update versione` mostra la finestra di aggiornamento, per provarla.
+- `--print` apre subito la finestra di stampa con l'anteprima.
 - `--lang it|en|es|de|fr|zh|ja`, `--day` e `--image foto.jpg` per provare lingua, modalità giorno
   e grafica con la foto all'avvio.
 
@@ -100,3 +108,5 @@ i file sono in `assets/icon`: `icon.ico` (Windows), `icon.icns` (macOS) e PNG da
 
 I caratteri in `assets/fonts` vengono da Google Fonts: licenza SIL Open Font License
 (`OFL.txt`) e, per Permanent Marker, Special Elite e Ultra, Apache 2.0 (`APACHE-LICENSE.txt`).
+
+Bell Bottom Laser non è incluso: si aggiunge con **Carica carattere…**.

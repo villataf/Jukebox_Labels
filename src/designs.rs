@@ -165,7 +165,7 @@ pub fn render_font_sample(font: usize, pal: &Palette) -> Scene {
     s.fill(rect(0.0, 0.0, w, h), pal.bg);
     s.fill(rect(0.0, h - 1.2, w, 1.2), pal.band);
     let t = TextSpec { cx: w / 2.0, cy: 4.9, cap: 3.6, max_w: w - 4.0, spacing: 0.0, color: pal.text, fx: Fx::None };
-    place_text(&mut s, font, fonts::FONTS[font].name, &t, pal.bg);
+    place_text(&mut s, font, &fonts::name_of(font), &t, pal.bg);
     s
 }
 

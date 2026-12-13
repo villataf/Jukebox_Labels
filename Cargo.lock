@@ -1527,16 +1527,18 @@ dependencies = [
 
 [[package]]
 name = "jukebox-etichette"
-version = "0.6.1"
+version = "0.7.1"
 dependencies = [
  "eframe",
  "image",
  "miniz_oxide 0.8.9",
+ "raw-window-handle",
  "rfd",
  "serde",
  "serde_json",
  "tiny-skia",
  "ttf-parser",
+ "windows-sys 0.59.0",
  "winit",
  "winresource",
 ]
